@@ -1,0 +1,6 @@
+{
+  "name": "CM Helpline 181 Root-Cause Analytics",
+  "description": "Preventive grievance analytics, bilingual root-cause clustering, and service-delivery intervention tracking for the Public Service Management Department.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
