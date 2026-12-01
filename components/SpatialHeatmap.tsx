@@ -48,7 +48,6 @@ export default function SpatialHeatmap({
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
-        {/* Rich Multi-Layer MP Spatial Map */}
         <section
           aria-label="Madhya Pradesh pilot district spatial hotspot map"
           className="lg:col-span-6 rounded-xl border border-slate-200 bg-white p-6 flex flex-col justify-between"
@@ -87,7 +86,6 @@ export default function SpatialHeatmap({
                 </linearGradient>
               </defs>
 
-              {/* Stylized Madhya Pradesh boundary */}
               <path
                 d="M210,20 L290,32 L320,85 L430,115 L455,195 L385,255 L265,275 L155,285 L65,255 L50,180 L110,125 L175,90 Z"
                 fill="url(#mpStateGrad)"
@@ -95,11 +93,9 @@ export default function SpatialHeatmap({
                 strokeOpacity="0.4"
                 strokeWidth="2"
               />
-              {/* Subtle coordinate grid */}
               <line x1="55" y1="180" x2="445" y2="180" stroke="#334155" strokeWidth="0.75" />
               <line x1="238" y1="25" x2="238" y2="280" stroke="#334155" strokeWidth="0.75" />
 
-              {/* Corridor links */}
               <line x1="112" y1="175" x2="238" y2="182" stroke="#475569" strokeDasharray="4 4" />
               <line x1="124" y1="245" x2="238" y2="182" stroke="#475569" strokeDasharray="4 4" />
               <line x1="250" y1="62" x2="238" y2="182" stroke="#475569" strokeDasharray="4 4" />
@@ -119,8 +115,18 @@ export default function SpatialHeatmap({
                 return (
                   <g
                     key={item.district}
-                    className="cursor-pointer"
+                    tabIndex={0}
+                    role="button"
+                    aria-pressed={isSelected}
+                    aria-label={`${item.district} district: ${item.repeatRate}% repeat rate across ${item.totalTickets} tickets`}
+                    className="cursor-pointer focus:outline-none"
                     onClick={() => setSelectedDistrict(item.district)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        setSelectedDistrict(item.district);
+                      }
+                    }}
                   >
                     <circle
                       cx={coord.x}
@@ -184,9 +190,9 @@ export default function SpatialHeatmap({
           </div>
         </section>
 
-        {/* District & Block Drilldown */}
         {activeSummary && activeTheme && (
           <section
+            aria-live="polite"
             aria-labelledby="district-drilldown-title"
             className="lg:col-span-6 rounded-xl border border-slate-200 bg-white overflow-hidden flex flex-col"
           >

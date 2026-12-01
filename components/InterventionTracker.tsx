@@ -61,6 +61,7 @@ export default function InterventionTracker({
             <button
               key={st}
               type="button"
+              aria-pressed={statusFilter === st}
               onClick={() => setStatusFilter(st)}
               className={`px-3 py-1.5 text-xs font-medium rounded-md whitespace-nowrap shrink-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 ${
                 statusFilter === st
@@ -74,7 +75,6 @@ export default function InterventionTracker({
         </div>
       </div>
 
-      {/* 4-Column Pipeline & Impact Summary */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
         <div className="rounded-xl border border-slate-200 bg-white overflow-hidden">
           <div className="h-1 bg-amber-500" />
@@ -114,18 +114,32 @@ export default function InterventionTracker({
         </div>
       </div>
 
-      {/* Interventions Table */}
       <div className="rounded-xl border border-slate-200 bg-white overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm border-collapse">
+            <caption className="sr-only">
+              Departmental preventive interventions and repeat-rate reduction tracking
+            </caption>
             <thead>
               <tr className="border-b border-slate-200 bg-slate-50 text-xs font-medium text-slate-500">
-                <th className="py-3 px-4">Action & Root Cause</th>
-                <th className="py-3 px-4">Department & Target Area</th>
-                <th className="py-3 px-4">Assigned Unit</th>
-                <th className="py-3 px-4">Repeat Rate Shift</th>
-                <th className="py-3 px-4">Status</th>
-                <th className="py-3 px-4 text-right">Workflow Update</th>
+                <th scope="col" className="py-3 px-4">
+                  Action & Root Cause
+                </th>
+                <th scope="col" className="py-3 px-4">
+                  Department & Target Area
+                </th>
+                <th scope="col" className="py-3 px-4">
+                  Assigned Unit
+                </th>
+                <th scope="col" className="py-3 px-4">
+                  Repeat Rate Shift
+                </th>
+                <th scope="col" className="py-3 px-4">
+                  Status
+                </th>
+                <th scope="col" className="py-3 px-4 text-right">
+                  Workflow Update
+                </th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -140,7 +154,7 @@ export default function InterventionTracker({
                       <button
                         type="button"
                         onClick={() => onInspectCluster(item.clusterId)}
-                        className="mt-1 text-xs text-indigo-700 hover:underline font-medium"
+                        className="mt-1 text-xs text-indigo-700 hover:underline font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 rounded"
                       >
                         Linked cluster: {item.clusterId}
                       </button>

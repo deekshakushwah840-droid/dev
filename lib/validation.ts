@@ -48,7 +48,8 @@ export const TranscribeAudioSchema = z.object({
   audioBase64: z
     .string()
     .min(16, 'Audio payload is empty.')
-    .max(8_000_000, 'Audio payload exceeds 6 MB server processing limit.'),
+    .max(8_000_000, 'Audio payload exceeds 6 MB server processing limit.')
+    .regex(/^[A-Za-z0-9+/=\s]+$/, 'Audio payload must be valid base64 data.'),
 });
 
 export const ImportedTicketSchema = z.object({

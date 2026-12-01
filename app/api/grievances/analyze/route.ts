@@ -1,9 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { AnalyzeGrievanceSchema } from '@/lib/validation';
-import { redactGrievancePii } from '@/lib/redaction';
-import { findNearDuplicateMatches } from '@/lib/similarity';
 import { PILOT_CLUSTERS_SEED, PILOT_GRIEVANCES_SEED } from '@/lib/pilot-data';
 import { analyzeRedactedGrievanceWithGemini } from '@/lib/gemini';
+import { prepareGrievanceAnalysisInput } from '@/lib/intake-pipeline';
 
 export async function POST(req: NextRequest) {
   let body: unknown;
@@ -13,41 +11,25 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Invalid JSON request body.' }, { status: 400 });
   }
 
-  const parsed = AnalyzeGrievanceSchema.safeParse(body);
-  if (!parsed.success) {
+  const clientIp = req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'local';
+  const prepared = prepareGrievanceAnalysisInput(body, clientIp, PILOT_GRIEVANCES_SEED);
+  if (!prepared.ok) {
     return NextResponse.json(
-      {
-        error: parsed.error.issues[0]?.message ?? 'Invalid grievance input.',
-        issues: parsed.error.issues,
-      },
-      { status: 400 }
+      { error: prepared.error },
+      { status: prepared.status, headers: prepared.headers }
     );
   }
 
-  const { grievanceText, district, blockOrZone, departmentHint } = parsed.data;
-
-  // Step 1: Mandatory server-side PII redaction prior to similarity matching or AI inference
-  const redaction = redactGrievancePii(grievanceText);
-
-  // Step 2: Deterministic bilingual near-duplicate detection against pilot dataset
-  const nearDuplicates = findNearDuplicateMatches(redaction.redactedText, PILOT_GRIEVANCES_SEED, {
-    district,
-    blockOrZone,
-    minScore: 0.16,
-    limit: 4,
-  });
-
-  // Step 3: Server-side Gemini NLP taxonomy & systemic root-cause diagnosis
   try {
     const analysis = await analyzeRedactedGrievanceWithGemini({
-      redactedText: redaction.redactedText,
-      redactionFindings: redaction.findings,
-      piiRedactionCount: redaction.redactionCount,
-      district,
-      blockOrZone,
-      departmentHint,
+      redactedText: prepared.redactedText,
+      redactionFindings: prepared.redactionFindings,
+      piiRedactionCount: prepared.redactionCount,
+      district: prepared.district,
+      blockOrZone: prepared.blockOrZone,
+      departmentHint: prepared.departmentHint,
       clusters: PILOT_CLUSTERS_SEED,
-      nearDuplicates,
+      nearDuplicates: prepared.nearDuplicates,
     });
 
     return NextResponse.json({ analysis }, { status: 200 });

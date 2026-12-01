@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { TranscribeAudioSchema } from '@/lib/validation';
 import { transcribeConsentedAudioWithGemini } from '@/lib/gemini';
 import { redactGrievancePii } from '@/lib/redaction';
 import { detectLanguageScript } from '@/lib/similarity';
+import { prepareConsentedAudioInput } from '@/lib/intake-pipeline';
 
 export async function POST(req: NextRequest) {
   let body: unknown;
@@ -12,26 +12,21 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Invalid JSON request body.' }, { status: 400 });
   }
 
-  const parsed = TranscribeAudioSchema.safeParse(body);
-  if (!parsed.success) {
-    const isConsentFailure = parsed.error.issues.some((i) => i.path.includes('consentVerified'));
+  const clientIp = req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'local';
+  const prepared = prepareConsentedAudioInput(body, clientIp);
+  if (!prepared.ok) {
     return NextResponse.json(
-      {
-        error:
-          parsed.error.issues[0]?.message ??
-          'Audio transcription requires explicit consent and valid audio format.',
-      },
-      { status: isConsentFailure ? 403 : 400 }
+      { error: prepared.error },
+      { status: prepared.status, headers: prepared.headers }
     );
   }
 
   try {
     const rawTranscript = await transcribeConsentedAudioWithGemini({
-      audioBase64: parsed.data.audioBase64,
-      mimeType: parsed.data.mimeType,
+      audioBase64: prepared.audioBase64,
+      mimeType: prepared.mimeType,
     });
 
-    // Enforce immediate PII redaction on transcribed speech before returning to client
     const redaction = redactGrievancePii(rawTranscript);
     const detectedLanguage = detectLanguageScript(redaction.redactedText);
 

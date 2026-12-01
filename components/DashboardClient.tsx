@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import HeaderNav, { type WorkspaceSection } from './HeaderNav';
 import OverviewSection from './OverviewSection';
@@ -17,6 +17,7 @@ import {
 import type {
   AnalyzedGrievanceResult,
   AuditLogEntry,
+  DepartmentName,
   DistrictName,
   GrievanceRecord,
   InterventionStatus,
@@ -39,6 +40,7 @@ export default function DashboardClient({
   initialAuditLogs,
 }: DashboardClientProps) {
   const [activeSection, setActiveSection] = useState<WorkspaceSection>('overview');
+  const [pilotDepartmentScope, setPilotDepartmentScope] = useState<'All' | DepartmentName>('All');
   const [records, setRecords] = useState<GrievanceRecord[]>(initialRecords);
   const [baseClusters, setBaseClusters] = useState<RootCauseCluster[]>(initialClusters);
   const [interventions, setInterventions] =
@@ -48,35 +50,54 @@ export default function DashboardClient({
     initialClusters[0]?.id ?? 'RC-PHE-01'
   );
 
+  const sequenceRef = useRef(200);
+  function nextSequenceId(prefix: string): string {
+    sequenceRef.current += 1;
+    return `${prefix}-${sequenceRef.current}`;
+  }
+
+  const scopedRecords = useMemo(() => {
+    if (pilotDepartmentScope === 'All') return records;
+    return records.filter((r) => r.department === pilotDepartmentScope);
+  }, [records, pilotDepartmentScope]);
+
+  const scopedBaseClusters = useMemo(() => {
+    if (pilotDepartmentScope === 'All') return baseClusters;
+    return baseClusters.filter((c) => c.department === pilotDepartmentScope);
+  }, [baseClusters, pilotDepartmentScope]);
+
+  const scopedInterventions = useMemo(() => {
+    if (pilotDepartmentScope === 'All') return interventions;
+    return interventions.filter((i) => i.department === pilotDepartmentScope);
+  }, [interventions, pilotDepartmentScope]);
+
   const clusters = useMemo(
-    () => hydrateClustersFromRecords(baseClusters, records),
-    [baseClusters, records]
+    () => hydrateClustersFromRecords(scopedBaseClusters, scopedRecords),
+    [scopedBaseClusters, scopedRecords]
   );
 
   const trends = useMemo(
-    () => computeWeeklyTrends(records, interventions),
-    [records, interventions]
+    () => computeWeeklyTrends(scopedRecords, scopedInterventions),
+    [scopedRecords, scopedInterventions]
   );
 
   const spatialSummaries = useMemo(
-    () => computeSpatialSummaries(records, clusters),
-    [records, clusters]
+    () => computeSpatialSummaries(scopedRecords, clusters),
+    [scopedRecords, clusters]
   );
 
   const metrics = useMemo(
-    () => computePilotMetrics(records, clusters, interventions),
-    [records, clusters, interventions]
+    () => computePilotMetrics(scopedRecords, clusters, scopedInterventions),
+    [scopedRecords, clusters, scopedInterventions]
   );
 
   function appendAuditLog(entry: Omit<AuditLogEntry, 'id' | 'timestamp'>) {
     const now = new Date();
-    const formatted = `${now.toISOString().slice(0, 10)} ${now
-      .toTimeString()
-      .slice(0, 5)} IST`;
+    const formatted = `${now.toISOString().slice(0, 10)} ${now.toTimeString().slice(0, 5)} IST`;
     setAuditLogs((prev) => [
       {
         ...entry,
-        id: `AUD-${Math.floor(200 + Math.random() * 799)}`,
+        id: nextSequenceId('AUD'),
         timestamp: formatted,
       },
       ...prev,
@@ -125,7 +146,7 @@ export default function DashboardClient({
         : 45;
 
     const newAction: PreventiveIntervention = {
-      id: `INT-2026-0${interventions.length + 1}`,
+      id: `INT-2026-${String(interventions.length + 1).padStart(2, '0')}`,
       clusterId: cluster.id,
       title: cluster.recommendedIntervention.slice(0, 96),
       department: cluster.department,
@@ -183,7 +204,7 @@ export default function DashboardClient({
   ) {
     const isRepeat = result.nearDuplicates.length > 0;
     const newTicket: GrievanceRecord = {
-      id: `CMH-181-${Math.floor(92000 + Math.random() * 7999)}`,
+      id: nextSequenceId('CMH-181-92'),
       createdAt: new Date().toISOString().slice(0, 10),
       weekIndex: 12,
       district,
@@ -252,8 +273,10 @@ export default function DashboardClient({
                 metrics={metrics}
                 trends={trends}
                 clusters={clusters}
-                records={records}
+                records={scopedRecords}
                 auditLogs={auditLogs}
+                pilotDepartmentScope={pilotDepartmentScope}
+                onChangePilotScope={setPilotDepartmentScope}
                 onInspectCluster={handleInspectCluster}
                 onNavigateNlp={() => setActiveSection('nlp-audit')}
                 onNavigateSpatial={() => setActiveSection('spatial')}
@@ -262,7 +285,7 @@ export default function DashboardClient({
 
             {activeSection === 'root-causes' && (
               <RootCauseExplorer
-                clusters={clusters}
+                clusters={hydrateClustersFromRecords(baseClusters, records)}
                 records={records}
                 selectedClusterId={selectedClusterId}
                 onSelectCluster={setSelectedClusterId}
@@ -273,7 +296,10 @@ export default function DashboardClient({
 
             {activeSection === 'spatial' && (
               <SpatialHeatmap
-                summaries={spatialSummaries}
+                summaries={computeSpatialSummaries(
+                  records,
+                  hydrateClustersFromRecords(baseClusters, records)
+                )}
                 onInspectCluster={handleInspectCluster}
               />
             )}

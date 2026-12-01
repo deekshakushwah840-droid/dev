@@ -15,8 +15,9 @@ import {
   Upload,
 } from 'lucide-react';
 import { DEPARTMENT_THEME } from '@/lib/department-theme';
-import { escapeCsvCell, redactGrievancePii } from '@/lib/redaction';
-import { ImportedTicketSchema } from '@/lib/validation';
+import { parseBatchGrievanceUpload, serializeRedactedRecordsToCsv } from '@/lib/csv';
+import { redactGrievancePii } from '@/lib/redaction';
+import AuditTrailTable from './AuditTrailTable';
 import type {
   AnalyzedGrievanceResult,
   AuditLogEntry,
@@ -237,101 +238,40 @@ export default function NlpAuditWorkbench({
     void sendAudioForTranscription(file, mime);
   }
 
-  function handleJsonImport(e: React.ChangeEvent<HTMLInputElement>) {
+  function handleBatchFileImport(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
 
     setImportFeedback(null);
+    const isCsv = file.name.toLowerCase().endsWith('.csv') || file.type === 'text/csv';
     const reader = new FileReader();
     reader.onload = () => {
       try {
-        const parsedJson = JSON.parse(String(reader.result));
-        if (!Array.isArray(parsedJson)) {
-          setImportFeedback('JSON import must be an array of grievance records.');
-          return;
-        }
-        const validRows: GrievanceRecord[] = [];
-        for (const row of parsedJson.slice(0, 100)) {
-          const check = ImportedTicketSchema.safeParse(row);
-          if (!check.success) continue;
-          const redacted = redactGrievancePii(check.data.text);
-          validRows.push({
-            id: check.data.id || `IMP-${Math.floor(10000 + Math.random() * 89999)}`,
-            createdAt: '2026-11-28',
-            weekIndex: 12,
-            district: check.data.district,
-            blockOrZone: check.data.blockOrZone,
-            department: check.data.department,
-            taxonomyCode: 'IMP-BATCH-01',
-            serviceStandardDays: 7,
-            resolutionDays: null,
-            language: 'Hindi',
-            redactedText: redacted.redactedText,
-            englishSummary: redacted.redactedText.slice(0, 140),
-            status: check.data.isRepeat ? 'Repeat Filing' : 'Open',
-            reopenCount: check.data.reopenCount ?? 0,
-            isRepeat: Boolean(check.data.isRepeat),
-            resolutionQualitySignal: check.data.isRepeat
-              ? 'Premature Closure Signal'
-              : 'Nominal Resolution',
-            clusterId: 'RC-PHE-01',
-            channel: '181 Web Portal',
-            piiRedactionCount: redacted.redactionCount,
-          });
-        }
-        if (validRows.length === 0) {
+        const imported = parseBatchGrievanceUpload(
+          String(reader.result),
+          isCsv ? 'csv' : 'json'
+        );
+        if (imported.length === 0) {
           setImportFeedback('No valid rows matched the de-identified schema.');
           return;
         }
-        onImportTickets(validRows);
-        setImportFeedback(`Imported and redacted ${validRows.length} records safely.`);
-      } catch {
-        setImportFeedback('Unable to parse JSON file.');
+        onImportTickets(imported);
+        setImportFeedback(
+          `Imported and redacted ${imported.length} ${isCsv ? 'CSV' : 'JSON'} records safely.`
+        );
+      } catch (err) {
+        setImportFeedback(
+          err instanceof Error ? err.message : 'Unable to parse uploaded dataset file.'
+        );
       }
     };
     reader.readAsText(file);
   }
 
   function handleExportRedactedCsv() {
-    const headers = [
-      'TicketID',
-      'Date',
-      'District',
-      'BlockOrZone',
-      'Department',
-      'TaxonomyCode',
-      'Language',
-      'Status',
-      'IsRepeat',
-      'ReopenCount',
-      'QualitySignal',
-      'ClusterID',
-      'RedactedText',
-    ];
-    const lines = [
-      headers.map(escapeCsvCell).join(','),
-      ...records.map((r) =>
-        [
-          r.id,
-          r.createdAt,
-          r.district,
-          r.blockOrZone,
-          r.department,
-          r.taxonomyCode,
-          r.language,
-          r.status,
-          r.isRepeat,
-          r.reopenCount,
-          r.resolutionQualitySignal,
-          r.clusterId,
-          r.redactedText,
-        ]
-          .map(escapeCsvCell)
-          .join(',')
-      ),
-    ];
-    const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+    const csvContent = serializeRedactedRecordsToCsv(records);
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
@@ -345,7 +285,6 @@ export default function NlpAuditWorkbench({
   return (
     <div className="space-y-6">
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* Left: Bilingual Intake, Consent-Gated Audio, & Live PII Redaction */}
         <section
           aria-labelledby="nlp-intake-title"
           className="lg:col-span-7 rounded-xl border border-slate-200 bg-white overflow-hidden"
@@ -361,7 +300,6 @@ export default function NlpAuditWorkbench({
               </p>
             </div>
 
-            {/* Sample presets */}
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-xs font-medium text-slate-500">Sample cases:</span>
               {SAMPLE_INPUTS.map((sample) => (
@@ -449,7 +387,6 @@ export default function NlpAuditWorkbench({
                 />
               </div>
 
-              {/* Color-Highlighted Live Pre-Inference PII Redaction Preview */}
               <div className="rounded-xl border border-emerald-200 bg-emerald-50/60 p-4 space-y-2">
                 <div className="flex items-center justify-between text-xs">
                   <span className="inline-flex items-center gap-1.5 font-semibold text-emerald-900">
@@ -470,7 +407,6 @@ export default function NlpAuditWorkbench({
                 )}
               </div>
 
-              {/* Consented Speech-to-Text Controls */}
               <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-3.5 space-y-3">
                 <div className="flex items-start gap-2.5">
                   <input
@@ -507,7 +443,7 @@ export default function NlpAuditWorkbench({
                   </button>
 
                   <label
-                    className={`inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-800 transition-colors ${
+                    className={`inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-800 transition-colors focus-within:ring-2 focus-within:ring-indigo-600 ${
                       consentVerified && !isTranscribing
                         ? 'cursor-pointer hover:bg-slate-50'
                         : 'opacity-50 cursor-not-allowed'
@@ -518,6 +454,7 @@ export default function NlpAuditWorkbench({
                     <input
                       type="file"
                       accept="audio/*"
+                      aria-label="Upload consented audio file for speech-to-text transcription"
                       disabled={!consentVerified || isTranscribing}
                       onChange={handleAudioUpload}
                       className="sr-only"
@@ -553,7 +490,6 @@ export default function NlpAuditWorkbench({
           </div>
         </section>
 
-        {/* Right: Explainable Diagnosis Output + Dataset Batch Import/Export */}
         <div className="lg:col-span-5 space-y-6">
           <section
             aria-live="polite"
@@ -656,7 +592,7 @@ export default function NlpAuditWorkbench({
                           onAddAnalyzedTicket(analysisResult, district, blockOrZone);
                           setAddedToLedger(true);
                         }}
-                        className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-medium text-white hover:bg-emerald-800 whitespace-nowrap shrink-0"
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-medium text-white hover:bg-emerald-800 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
                       >
                         <PlusCircle className="h-3.5 w-3.5" aria-hidden="true" />
                         Add to Pilot Ledger
@@ -673,23 +609,23 @@ export default function NlpAuditWorkbench({
             </div>
           </section>
 
-          {/* Batch Dataset Import & Redacted CSV Export */}
           <section className="rounded-xl border border-slate-200 bg-white p-5 space-y-3">
             <h3 className="font-display text-sm font-semibold text-slate-900">
-              Pilot Dataset Controls (De-Identified Only)
+              Pilot Dataset Controls (De-Identified CSV & JSON)
             </h3>
             <p className="text-xs text-slate-500">
-              Import historical JSON batches (auto-redacted on ingest) or export the current
-              de-identified grievance ledger as CSV.
+              Import historical CSV or JSON batches (auto-redacted on ingest) or export the current
+              de-identified grievance ledger as formula-safe CSV.
             </p>
             <div className="flex flex-wrap items-center gap-3">
-              <label className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-800 hover:bg-slate-50 cursor-pointer">
+              <label className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-800 hover:bg-slate-50 cursor-pointer focus-within:ring-2 focus-within:ring-indigo-600">
                 <FileUp className="h-3.5 w-3.5 text-indigo-700" aria-hidden="true" />
-                Import JSON Batch
+                <span>Import CSV / JSON Batch</span>
                 <input
                   type="file"
-                  accept="application/json"
-                  onChange={handleJsonImport}
+                  accept=".csv,.json,text/csv,application/json"
+                  aria-label="Import de-identified CSV or JSON grievance batch"
+                  onChange={handleBatchFileImport}
                   className="sr-only"
                 />
               </label>
@@ -704,61 +640,15 @@ export default function NlpAuditWorkbench({
               </button>
             </div>
             {importFeedback && (
-              <p className="text-xs font-medium text-indigo-700">{importFeedback}</p>
+              <p role="status" className="text-xs font-medium text-indigo-700">
+                {importFeedback}
+              </p>
             )}
           </section>
         </div>
       </div>
 
-      {/* Model & Governance Audit Log */}
-      <section aria-labelledby="audit-log-heading" className="rounded-xl border border-slate-200 bg-white p-6">
-        <div className="flex items-center justify-between gap-4 mb-4">
-          <div>
-            <h3 id="audit-log-heading" className="font-display text-base font-semibold text-slate-900">
-              Model Output & Governance Audit Trail
-            </h3>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Verifiable log of PII redactions, consented speech transcriptions, NLP inferences, and human-in-the-loop officer decisions
-            </p>
-          </div>
-          <span className="text-xs font-mono text-slate-500 tabular-nums">
-            {auditLogs.length} events
-          </span>
-        </div>
-
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs border-collapse">
-            <thead>
-              <tr className="border-b border-slate-200 text-slate-500">
-                <th className="py-2 pr-3 font-medium">Timestamp</th>
-                <th className="py-2 pr-3 font-medium">Event Type</th>
-                <th className="py-2 pr-3 font-medium">Actor</th>
-                <th className="py-2 pr-3 font-medium">Audit Summary</th>
-                <th className="py-2 font-medium text-right">Guardrail Check</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {auditLogs.map((entry) => (
-                <tr key={entry.id} className="hover:bg-slate-50/70">
-                  <td className="py-2.5 pr-3 font-mono text-slate-500 whitespace-nowrap tabular-nums">
-                    {entry.timestamp}
-                  </td>
-                  <td className="py-2.5 pr-3 font-semibold text-indigo-800 whitespace-nowrap">
-                    {entry.eventType}
-                  </td>
-                  <td className="py-2.5 pr-3 text-slate-600 whitespace-nowrap">
-                    {entry.actor}
-                  </td>
-                  <td className="py-2.5 pr-3 text-slate-800">{entry.summary}</td>
-                  <td className="py-2.5 text-right text-emerald-700 font-medium whitespace-nowrap">
-                    {entry.guardrailCheck}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </section>
+      <AuditTrailTable auditLogs={auditLogs} />
     </div>
   );
 }

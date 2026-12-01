@@ -16,14 +16,29 @@ const REDACTION_PATTERNS: Array<{ label: string; regex: RegExp; replacement: str
     replacement: '[REDACTED_UID]',
   },
   {
+    label: 'PAN Identifier',
+    regex: /\b[A-Z]{5}\d{4}[A-Z]\b/g,
+    replacement: '[REDACTED_PAN]',
+  },
+  {
+    label: 'IFSC Code',
+    regex: /\b[A-Z]{4}0[A-Z0-9]{6}\b/g,
+    replacement: '[REDACTED_IFSC]',
+  },
+  {
     label: 'Indian Mobile Number',
     regex: /(?:\+91[\s-]?)?\b[6-9]\d{4}[\s-]?\d{5}\b/g,
     replacement: '[REDACTED_PHONE]',
   },
   {
     label: 'Samagra / Ration / Account ID',
-    regex: /\b(?:SAMAGRA|ACCT|A\/C|IFSC|UID|RATION|CONSUMER)[\s:#-]*[A-Z0-9-]{6,18}\b/gi,
+    regex: /\b(?:SAMAGRA|ACCT|A\/C|UID|RATION|CONSUMER)[\s:#-]*[A-Z0-9-]{6,18}\b/gi,
     replacement: '[REDACTED_ACCOUNT_ID]',
+  },
+  {
+    label: 'Bank Account Number',
+    regex: /\b\d{11,18}\b/g,
+    replacement: '[REDACTED_BANK_ACCT]',
   },
   {
     label: 'House / Door Address Identifier (EN)',

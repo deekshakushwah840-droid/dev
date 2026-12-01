@@ -28,10 +28,21 @@ interface OverviewSectionProps {
   clusters: RootCauseCluster[];
   records: GrievanceRecord[];
   auditLogs: AuditLogEntry[];
+  pilotDepartmentScope: 'All' | DepartmentName;
+  onChangePilotScope: (scope: 'All' | DepartmentName) => void;
   onInspectCluster: (clusterId: string) => void;
   onNavigateNlp: () => void;
   onNavigateSpatial: () => void;
 }
+
+const PILOT_SCOPES: Array<'All' | DepartmentName> = [
+  'All',
+  'Public Health Engineering (PHE)',
+  'Energy & Discom',
+  'Urban Administration & Sanitation',
+  'Revenue & Land Records',
+  'Social Justice & Pensions',
+];
 
 export default function OverviewSection({
   metrics,
@@ -39,6 +50,8 @@ export default function OverviewSection({
   clusters,
   records,
   auditLogs,
+  pilotDepartmentScope,
+  onChangePilotScope,
   onInspectCluster,
   onNavigateNlp,
   onNavigateSpatial,
@@ -53,12 +66,10 @@ export default function OverviewSection({
       .map((dept) => {
         const items = records.filter((r) => r.department === dept);
         const repeats = items.filter((r) => r.isRepeat).length;
-        const verified = items.filter((r) => r.status === 'Closed - Verified').length;
         return {
           department: dept,
           total: items.length,
           repeats,
-          verified,
           repeatRate: items.length > 0 ? Math.round((repeats / items.length) * 100) : 0,
           theme: DEPARTMENT_THEME[dept],
         };
@@ -72,7 +83,6 @@ export default function OverviewSection({
     <div className="space-y-7">
       {/* Vibrant Deep Civic Hero Banner */}
       <section className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-slate-900 via-indigo-950 to-sky-900 text-white p-6 lg:p-8 shadow-sm">
-        {/* Subtle geometric mesh overlay */}
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 opacity-20"
@@ -121,7 +131,6 @@ export default function OverviewSection({
             </div>
           </div>
 
-          {/* Governance & Safety Guardrail Card */}
           <div className="lg:col-span-4 rounded-xl border border-white/15 bg-white/10 backdrop-blur-sm p-4 space-y-2.5">
             <div className="flex items-center gap-2 text-sm font-semibold text-emerald-300">
               <ShieldCheck className="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -133,12 +142,40 @@ export default function OverviewSection({
               <span className="font-mono font-semibold text-emerald-200 tabular-nums">
                 {metrics.totalPiiTokensRedacted}
               </span>{' '}
-              PII tokens redacted in active ledger).
+              PII tokens redacted in active view).
             </p>
             <p className="text-[11px] leading-relaxed text-slate-300 border-t border-white/15 pt-2">
               {PILOT_DISCLAIMER}
             </p>
           </div>
+        </div>
+      </section>
+
+      {/* Shadow-Mode Pilot Scope Bar (Supports Single-Department 3-5 District Pilot Isolation) */}
+      <section
+        aria-label="Shadow-mode pilot scope filter"
+        className="rounded-xl border border-slate-200 bg-white px-5 py-3.5 flex flex-wrap items-center justify-between gap-4"
+      >
+        <div className="text-xs text-slate-600">
+          <strong className="text-slate-900">Shadow-Mode Pilot Scope:</strong>{' '}
+          Inspect all 5 departments or isolate a single line department across 3–5 districts (Weeks 1–12).
+        </div>
+        <div className="flex items-center gap-2">
+          <label htmlFor="pilot-scope-select" className="text-xs font-medium text-slate-600">
+            Department Scope
+          </label>
+          <select
+            id="pilot-scope-select"
+            value={pilotDepartmentScope}
+            onChange={(e) => onChangePilotScope(e.target.value as 'All' | DepartmentName)}
+            className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-900 focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-600/20"
+          >
+            {PILOT_SCOPES.map((scope) => (
+              <option key={scope} value={scope}>
+                {scope === 'All' ? 'All Pilot Departments (5 Depts)' : scope}
+              </option>
+            ))}
+          </select>
         </div>
       </section>
 
@@ -236,9 +273,8 @@ export default function OverviewSection({
         </div>
       </section>
 
-      {/* Main Analytics Split: Interactive 12-Week Trajectory + Departmental Breakdown */}
+      {/* Main Analytics Split */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
-        {/* 12-Week Trajectory Chart */}
         <section
           aria-labelledby="trend-heading"
           className="lg:col-span-7 rounded-xl border border-slate-200 bg-white p-6 flex flex-col justify-between"
@@ -264,13 +300,16 @@ export default function OverviewSection({
             </div>
           </div>
 
-          {/* Interactive Selected Week Readout */}
           {activeWeek && (
-            <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-100 bg-slate-50 px-4 py-2.5 text-xs">
+            <div
+              aria-live="polite"
+              className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-100 bg-slate-50 px-4 py-2.5 text-xs"
+            >
               <span className="font-mono font-semibold text-slate-900">{activeWeek.weekLabel}</span>
               <div className="flex flex-wrap items-center gap-4 tabular-nums">
                 <span className="text-slate-700">
-                  Total: <strong className="font-mono text-slate-900">{activeWeek.totalGrievances}</strong>
+                  Total:{' '}
+                  <strong className="font-mono text-slate-900">{activeWeek.totalGrievances}</strong>
                 </span>
                 <span className="text-rose-700">
                   Repeat: <strong className="font-mono">{activeWeek.repeatGrievances}</strong>
@@ -279,13 +318,13 @@ export default function OverviewSection({
                   Reopened: <strong className="font-mono">{activeWeek.reopenedTickets}</strong>
                 </span>
                 <span className="text-emerald-700">
-                  Interventions Closed: <strong className="font-mono">{activeWeek.interventionsClosed}</strong>
+                  Interventions Closed:{' '}
+                  <strong className="font-mono">{activeWeek.interventionsClosed}</strong>
                 </span>
               </div>
             </div>
           )}
 
-          {/* Crisp Interactive Column Chart */}
           <div className="w-full overflow-x-auto">
             <div className="min-w-[520px]">
               <div className="grid grid-cols-12 gap-2 items-end h-52 border-b border-slate-200 pb-2">
@@ -355,7 +394,6 @@ export default function OverviewSection({
           </div>
         </section>
 
-        {/* Department Repeat Intensity & Emerging Alerts */}
         <section
           aria-labelledby="dept-share-heading"
           className="lg:col-span-5 rounded-xl border border-slate-200 bg-white p-6 flex flex-col justify-between space-y-5"
@@ -365,7 +403,7 @@ export default function OverviewSection({
               Line Department Repeat Intensity
             </h2>
             <p className="text-xs text-slate-500 mt-1">
-              Repeat-filing share across the 5 participating pilot departments
+              Repeat-filing share across the participating pilot departments
             </p>
 
             <div className="mt-4 space-y-3.5">
@@ -388,7 +426,6 @@ export default function OverviewSection({
             </div>
           </div>
 
-          {/* Compact Emerging Alert List */}
           <div className="border-t border-slate-100 pt-4">
             <div className="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-2.5">
               Top Priority Spikes
@@ -433,6 +470,88 @@ export default function OverviewSection({
           </div>
         </section>
       </div>
+
+      {/* Pilot Success Measures Evaluation Table */}
+      <section
+        aria-labelledby="evaluation-table-heading"
+        className="rounded-xl border border-slate-200 bg-white p-6"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-4 mb-4">
+          <div>
+            <h2 id="evaluation-table-heading" className="font-display text-base font-semibold text-slate-900">
+              Shadow-Mode Pilot Success Measures & Departmental Readiness
+            </h2>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Tracks all five evaluation dimensions defined for the 8–12 week shadow-mode trial (official baseline figures to be requested from the department)
+            </p>
+          </div>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-xs border-collapse">
+            <caption className="sr-only">
+              Five pilot success measures comparing observed metrics against shadow-mode readiness criteria
+            </caption>
+            <thead>
+              <tr className="border-b border-slate-200 text-slate-500">
+                <th scope="col" className="py-2 pr-4 font-medium">
+                  Success Measure
+                </th>
+                <th scope="col" className="py-2 pr-4 font-medium">
+                  Observed in Active View
+                </th>
+                <th scope="col" className="py-2 pr-4 font-medium">
+                  Pilot Target Benchmark
+                </th>
+                <th scope="col" className="py-2 font-medium text-right">
+                  Measurement Source
+                </th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              <tr>
+                <td className="py-2.5 pr-4 font-semibold text-slate-900">Classification F1 (Bilingual)</td>
+                <td className="py-2.5 pr-4 font-mono text-indigo-700 font-semibold tabular-nums">
+                  {metrics.classificationF1.toFixed(2)}
+                </td>
+                <td className="py-2.5 pr-4 font-mono text-slate-600 tabular-nums">&ge; 0.85</td>
+                <td className="py-2.5 text-right text-slate-600">Held-out Hindi/English validation set</td>
+              </tr>
+              <tr>
+                <td className="py-2.5 pr-4 font-semibold text-slate-900">Root-Cause Review Acceptance</td>
+                <td className="py-2.5 pr-4 font-mono text-emerald-700 font-semibold tabular-nums">
+                  {metrics.rootCauseAcceptanceRate}%
+                </td>
+                <td className="py-2.5 pr-4 font-mono text-slate-600 tabular-nums">&ge; 75%</td>
+                <td className="py-2.5 text-right text-slate-600">Officer feedback loop decisions</td>
+              </tr>
+              <tr>
+                <td className="py-2.5 pr-4 font-semibold text-slate-900">Repeat Complaint Rate Shift</td>
+                <td className="py-2.5 pr-4 font-mono text-emerald-700 font-semibold tabular-nums">
+                  {metrics.repeatRateDeltaPoints} pts ({metrics.baselineRepeatRate}% &rarr; {metrics.repeatComplaintRate}%)
+                </td>
+                <td className="py-2.5 pr-4 font-mono text-slate-600 tabular-nums">&ge; -15 pts reduction</td>
+                <td className="py-2.5 text-right text-slate-600">Weeks 1–6 vs Weeks 7–12 ledger</td>
+              </tr>
+              <tr>
+                <td className="py-2.5 pr-4 font-semibold text-slate-900">Time to Identify Emerging Issue</td>
+                <td className="py-2.5 pr-4 font-mono text-amber-700 font-semibold tabular-nums">
+                  {metrics.meanTimeToIdentifyHours} hrs
+                </td>
+                <td className="py-2.5 pr-4 font-mono text-slate-600 tabular-nums">&le; 24 hrs</td>
+                <td className="py-2.5 text-right text-slate-600">Spatial + cluster threshold alerting</td>
+              </tr>
+              <tr>
+                <td className="py-2.5 pr-4 font-semibold text-slate-900">Preventive Action Closure Rate</td>
+                <td className="py-2.5 pr-4 font-mono text-sky-700 font-semibold tabular-nums">
+                  {metrics.actionClosureRate}%
+                </td>
+                <td className="py-2.5 pr-4 font-mono text-slate-600 tabular-nums">&ge; 60% by Wk 12</td>
+                <td className="py-2.5 text-right text-slate-600">Departmental intervention registry</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
     </div>
   );
 }

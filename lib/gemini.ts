@@ -159,7 +159,7 @@ export async function analyzeRedactedGrievanceWithGemini(params: {
   });
 
   const rawText = (response.text ?? '{}').trim();
-  const parsed = JSON.parse(rawText) as {
+  let parsed: {
     detectedLanguage?: string;
     department?: string;
     taxonomyCode?: string;
@@ -171,6 +171,11 @@ export async function analyzeRedactedGrievanceWithGemini(params: {
     matchedClusterId?: string;
     confidenceScore?: number;
   };
+  try {
+    parsed = JSON.parse(rawText);
+  } catch {
+    throw new Error('Model returned an invalid structured response. Please retry analysis.');
+  }
 
   const detectedLanguage: GrievanceLanguage = VALID_LANGUAGES.includes(
     parsed.detectedLanguage as GrievanceLanguage
